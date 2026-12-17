@@ -23,3 +23,7 @@ build/
 
 backend/lists/*.local.txt
 testar.py
+
+
+config.local.txt
+logs/

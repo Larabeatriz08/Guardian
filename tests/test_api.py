@@ -99,3 +99,30 @@ def test_visita_liberada_sem_texto_nao_e_gravada(client):
     c.post("/event", json={"url": "https://novo.com", "title": "x"})
     with sqlite3.connect(banco) as conn:
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 0
+
+def test_pausa_libera_tudo(client, monkeypatch):
+    from backend import pause
+    monkeypatch.setattr(pause, "ativa", lambda: True)
+    c, _ = client
+    r = c.post("/event", json={"url": "https://bloqueado.com", "title": "x"})
+    assert r.json() == {"action": "allow", "category": None}   
+
+
+def test_bloqueio_grave_gera_pedido_de_aprovacao(client):
+    from backend import approval
+    approval._pendentes.clear()
+    approval._aprovados_ate.clear()
+    c, _ = client
+    r = c.post("/event", json={"url": "https://www.bloqueado.com", "title": "x"})
+    assert r.json() == {"action": "block", "category": "adulto"}
+    assert approval.listar_pendentes()[0]["dominio"] == "www.bloqueado.com"
+
+
+def test_dominio_aprovado_passa_a_liberar(client):
+    from backend import approval
+    approval._pendentes.clear()
+    approval._aprovados_ate.clear()
+    approval.aprovar("www.bloqueado.com")
+    c, _ = client
+    r = c.post("/event", json={"url": "https://www.bloqueado.com", "title": "x"})
+    assert r.json() == {"action": "allow", "category": "adulto"}         

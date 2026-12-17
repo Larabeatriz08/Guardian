@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Guardian</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f4f6f8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    main {
+      max-width: 420px;
+      width: 90%;
+      padding: 32px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+    h2, h3 { text-align: center; }
+    input {
+      width: 100%;
+      padding: 10px;
+      margin: 10px 0;
+      font-size: 1rem;
+      box-sizing: border-box;
+    }
+    button {
+      padding: 8px 14px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      color: white;
+    }
+    .pausar { width: 100%; background: #2563eb; padding: 10px; }
+    .aprovar { background: #15803d; margin-right: 6px; }
+    .negar { background: #b91c1c; }
+    #msg { text-align: center; margin-top: 10px; font-size: 0.9rem; }
+    .erro { color: #b91c1c; }
+    .ok { color: #15803d; }
+    .pedido {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .senha-pedidos { margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h2>🛡️ Guardian</h2>
+    <p id="status">Carregando status...</p>
+    <input type="password" id="senha" placeholder="Senha">
+    <button class="pausar" onclick="pausar()">Pausar por 2 horas</button>
+    <p id="msg"></p>
+
+    <h3>Pedidos de liberação</h3>
+    <input type="password" id="senhaPedidos" class="senha-pedidos" placeholder="Senha (para aprovar/negar)">
+    <div id="pedidos">Carregando...</div>
+  </main>
+  <script>
+    const API = "http://127.0.0.1:8765";
+
+    async function atualizarStatus() {
+      const r = await fetch(API + "/pause/status");
+      const d = await r.json();
+      document.getElementById("status").textContent = d.ativa
+        ? `Pausado. Volta a filtrar em ${Math.ceil(d.segundos_restantes / 60)} min.`
+        : "Filtro ativo.";
+    }
+
+    async function pausar() {
+      const senha = document.getElementById("senha").value;
+      const msg = document.getElementById("msg");
+      msg.textContent = "Verificando...";
+      msg.className = "";
+      try {
+        const r = await fetch(API + "/pause", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ senha }),
+        });
+        const d = await r.json();
+        msg.textContent = d.sucesso ? "Pausado com sucesso." : "Senha incorreta ou muitas tentativas.";
+        msg.className = d.sucesso ? "ok" : "erro";
+      } catch (e) {
+        msg.textContent = "Nao foi possivel falar com o Guardian.";
+        msg.className = "erro";
+      }
+      atualizarStatus();
+    }
+
+    async function atualizarPedidos() {
+      const div = document.getElementById("pedidos");
+      try {
+        const r = await fetch(API + "/approval/pending");
+        const d = await r.json();
+        if (d.pendentes.length === 0) {
+          div.innerHTML = "<p>Nenhum pedido no momento.</p>";
+          return;
+        }
+        div.innerHTML = d.pendentes.map(p => `
+          <div class="pedido">
+            <span>${p.dominio}</span>
+            <span>
+              <button class="aprovar" onclick="decidir('${p.dominio}', true)">Aprovar</button>
+              <button class="negar" onclick="decidir('${p.dominio}', false)">Negar</button>
+            </span>
+          </div>
+        `).join("");
+      } catch (e) {
+        div.innerHTML = "<p>Nao foi possivel falar com o Guardian.</p>";
+      }
+    }
+
+    async function decidir(dominio, aprovar) {
+      const senha = document.getElementById("senhaPedidos").value;
+      const r = await fetch(API + "/approval/decide", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dominio, senha, aprovar }),
+      });
+      const d = await r.json();
+      if (!d.sucesso) alert("Senha incorreta.");
+      atualizarPedidos();
+    }
+
+    atualizarStatus();
+    atualizarPedidos();
+    setInterval(atualizarPedidos, 5000);
+  </script>
+</body>
+</html>
